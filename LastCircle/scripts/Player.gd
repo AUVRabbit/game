@@ -116,32 +116,41 @@ func build_ui():
     add_child(weapon_indicator)
 
 func _process(delta):
+    var moving: bool = velocity.length_squared() > 50.0
+    
+    # === 动画：移动才循环，静止定格第一帧 ===
+    if body_anim:
+        if moving and not body_anim.is_playing():
+            body_anim.play("walk")
+        elif not moving and body_anim.is_playing():
+            body_anim.stop()
+            body_anim.frame = 0  # 定格在第一帧
+    
     # HP 条位置（头顶 + 偏移）
     hp_bg.position = Vector2(-24, -36)
     hp_fill.position = Vector2(-24, -36)
     hp_fill.size.x = 48 * (float(hp) / float(MAX_HP))
     hp_fill.color = Color(0.2 + 0.5 * (1 - float(hp)/MAX_HP), 0.9 * (float(hp)/MAX_HP), 0.3, 1.0)
     
-    # HP 条边框位置
     hp_border_top.position = Vector2(-24, -37)
     hp_border_bottom.position = Vector2(-24, -30)
     
-    # 武器面板位置
     weapon_slot_bg.position = Vector2(-50, 30)
     weapon_text.position = Vector2(-45, 32)
     weapon_indicator.position = Vector2(-50, 33)
 
     # 武器 sprite 浮动跟随 + 朝向
     if weapon_sprite and weapon_sprite.visible:
-        weapon_follow_phase += delta * 3.0
-        var bob_y: float = sin(weapon_follow_phase) * 2.0  # 轻微上下浮动
-        # 根据最后移动方向翻转
+        # 静止时不浮动，只有移动时 bob
+        if moving:
+            weapon_follow_phase += delta * 4.0
+        var bob_y: float = sin(weapon_follow_phase) * 1.5 if moving else 0.0
+        
         if velocity.length_squared() > 50:
             last_facing_right = velocity.x > -velocity.x
-            # 移动时翻转角色朝向（可选，让角色也跟着转）
             body_anim.flip_h = not last_facing_right
         weapon_sprite.flip_h = not last_facing_right
-        # 武器放在角色"手拿"的位置（角色右下/左下）
+        
         var arm_x: float = 20.0 if last_facing_right else -20.0
         weapon_sprite.position = Vector2(arm_x, -4.0 + bob_y)
 
