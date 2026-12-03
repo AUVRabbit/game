@@ -17,7 +17,7 @@ var is_inside_shield: bool = true
 var invulnerable: float = 0.0
 
 # 视觉组件
-var pixel_sprite: Sprite2D
+var body_anim: AnimatedSprite2D
 var weapon_sprite: Sprite2D
 var weapon_follow_phase: float = 0.0
 var auto_attack: Node = null
@@ -44,14 +44,19 @@ func _ready():
     update_weapon_display()
 
 func build_pixel_sprite():
-    pixel_sprite = Sprite2D.new()
-    var tex := load("res://assets/sprites/player_noweapon.png")
-    if tex:
-        pixel_sprite.texture = tex
-        pixel_sprite.scale = Vector2(0.15, 0.15)
-        pixel_sprite.centered = true
-    add_child(pixel_sprite)
-    pixel_sprite.z_index = 1
+    body_anim = AnimatedSprite2D.new()
+    var frames := SpriteFrames.new()
+    frames.add_animation("walk")
+    for i in range(4):
+        frames.add_frame("walk", load("res://assets/anim/player_walk%d.png" % (i + 1)))
+    frames.set_animation_speed("walk", 8.0)
+    frames.set_loop("walk", true)
+    body_anim.sprite_frames = frames
+    body_anim.scale = Vector2(0.15, 0.15)
+    body_anim.centered = true
+    body_anim.z_index = 1
+    body_anim.play("walk")
+    add_child(body_anim)
 
 func build_weapon_sprite():
     weapon_sprite = Sprite2D.new()
@@ -134,7 +139,7 @@ func _process(delta):
         if velocity.length_squared() > 50:
             last_facing_right = velocity.x > -velocity.x
             # 移动时翻转角色朝向（可选，让角色也跟着转）
-            pixel_sprite.flip_h = not last_facing_right
+            body_anim.flip_h = not last_facing_right
         weapon_sprite.flip_h = not last_facing_right
         # 武器放在角色"手拿"的位置（角色右下/左下）
         var arm_x: float = 20.0 if last_facing_right else -20.0
@@ -263,9 +268,9 @@ func take_damage(amount: int):
     invulnerable = 0.5
     
     # 闪白 0.1s
-    pixel_sprite.modulate = Color(1.5, 1.5, 1.5, 1.0)
+    body_anim.modulate = Color(1.5, 1.5, 1.5, 1.0)
     await get_tree().create_timer(0.1).timeout
-    pixel_sprite.modulate = Color.WHITE
+    body_anim.modulate = Color.WHITE
     
     if hp <= 0:
         die()

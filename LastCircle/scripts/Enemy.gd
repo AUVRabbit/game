@@ -38,7 +38,7 @@ var is_mutated: bool = false            # 是否已经变异/吞噬过
 var in_view: bool = true
 
 # 视觉组件
-var pixel_sprite: Sprite2D = null
+var body_anim: AnimatedSprite2D = null
 var hp_bg: ColorRect
 var hp_fill: ColorRect
 var mutate_badge: Label = null
@@ -47,29 +47,32 @@ func _ready():
     hp = max_hp
     add_to_group("enemy")
     shield_node = get_tree().get_first_node_in_group("shield")
-    build_pixel_sprite()
+    build_body_anim()
     build_hp_bar()
     build_mutate_badge()
 
-func build_pixel_sprite():
-    pixel_sprite = Sprite2D.new()
-    var path_map := {
-        "spider": "res://assets/sprites/enemy_spider.png",
-        "turret": "res://assets/sprites/enemy_turret.png",
-        "slime": "res://assets/sprites/enemy_slime.png",
-        "raider": "res://assets/sprites/enemy_raider_noweapon.png",
+func build_body_anim():
+    body_anim = AnimatedSprite2D.new()
+    var anim_map := {
+        "spider": {"path": "res://assets/anim/spider_walk%d.png", "count": 4, "speed": 10.0},
+        "slime":  {"path": "res://assets/anim/slime_walk%d.png",  "count": 4, "speed": 6.0},
+        "raider": {"path": "res://assets/anim/raider_walk%d.png", "count": 4, "speed": 8.0},
+        "turret": {"path": "res://assets/anim/turret_walk%d.png", "count": 2, "speed": 4.0},
     }
-    var scale_map := {
-        "spider": 0.15, "turret": 0.18, "slime": 0.12, "raider": 0.15
-    }
-    var tex_path: String = path_map.get(enemy_type, "res://assets/sprites/enemy_spider.png")
-    var tex := load(tex_path)
-    if tex:
-        pixel_sprite.texture = tex
-        pixel_sprite.scale = Vector2(scale_map.get(enemy_type, 0.15), scale_map.get(enemy_type, 0.15))
-        pixel_sprite.centered = true
-    add_child(pixel_sprite)
-    pixel_sprite.z_index = 2
+    var scale_map := {"spider": 0.15, "turret": 0.18, "slime": 0.12, "raider": 0.15}
+    var cfg = anim_map.get(enemy_type, anim_map["spider"])
+    var frames := SpriteFrames.new()
+    frames.add_animation("walk")
+    for i in range(cfg["count"]):
+        frames.add_frame("walk", load(str(cfg["path"]) % (i + 1)))
+    frames.set_animation_speed("walk", cfg["speed"])
+    frames.set_loop("walk", true)
+    body_anim.sprite_frames = frames
+    body_anim.scale = Vector2(scale_map.get(enemy_type, 0.15), scale_map.get(enemy_type, 0.15))
+    body_anim.centered = true
+    body_anim.z_index = 2
+    body_anim.play("walk")
+    add_child(body_anim)
 
 func _rebuild_sprite_with_mutate():
     """变异时改变 modulate + 放大（不再重建纹理）"""
@@ -81,12 +84,12 @@ func _rebuild_sprite_with_mutate():
     }
     var base_s: float = base_scale_map.get(enemy_type, 0.15)
     var mult: float = 1.0 + float(mutate_level) * 0.15
-    pixel_sprite.scale = Vector2(base_s * mult, base_s * mult)
+    body_anim.scale = Vector2(base_s * mult, base_s * mult)
     # 变异颜色：深色调 + 微发光
     if mutate_level == 1:
-        pixel_sprite.modulate = Color(1.0, 0.7, 0.7, 1.0)
+        body_anim.modulate = Color(1.0, 0.7, 0.7, 1.0)
     elif mutate_level >= 2:
-        pixel_sprite.modulate = Color(1.0, 0.45, 0.45, 1.0)
+        body_anim.modulate = Color(1.0, 0.45, 0.45, 1.0)
         # 额外加一个发光点
         var glow := PointLight2D.new()
         glow.color = Color(1.0, 0.3, 0.3, 1.0)
@@ -150,17 +153,17 @@ func _process(delta):
     visible = in_view or _is_explored_pos()
 
     # 麻痹视觉
-    if stun_timer > 0 and pixel_sprite:
-        pixel_sprite.modulate = Color(0.4, 0.8, 1.0, 1.0)
-        pixel_sprite.position.x = sin(Time.get_ticks_msec() / 30.0) * 2
-    elif pixel_sprite:
+    if stun_timer > 0 and body_anim:
+        body_anim.modulate = Color(0.4, 0.8, 1.0, 1.0)
+        body_anim.position.x = sin(Time.get_ticks_msec() / 30.0) * 2
+    elif body_anim:
         if mutate_level == 1:
-            pixel_sprite.modulate = Color(1.0, 0.85, 0.85, 1.0)  # 微红
+            body_anim.modulate = Color(1.0, 0.85, 0.85, 1.0)  # 微红
         elif mutate_level >= 2:
-            pixel_sprite.modulate = Color(1.0, 0.65, 0.65, 1.0)  # 明显红
+            body_anim.modulate = Color(1.0, 0.65, 0.65, 1.0)  # 明显红
         else:
-            pixel_sprite.modulate = Color.WHITE
-        pixel_sprite.position.x = 0
+            body_anim.modulate = Color.WHITE
+        body_anim.position.x = 0
 
 func _is_explored_pos() -> bool:
     """是否在已探索过的区域（灰色轮廓可见）"""
@@ -256,18 +259,18 @@ func take_damage(amount: int, effects: Array = []):
     hp -= amount
     set_meta("hp_visible_timer", 3.0)
 
-    if pixel_sprite:
-        pixel_sprite.modulate = Color(1.5, 1.5, 1.5, 1.0)
+    if body_anim:
+        body_anim.modulate = Color(1.5, 1.5, 1.5, 1.0)
         get_tree().create_timer(0.08).timeout.connect(func():
-            if pixel_sprite:
+            if body_anim:
                 if stun_timer > 0:
-                    pixel_sprite.modulate = Color(0.4, 0.8, 1.0, 1.0)
+                    body_anim.modulate = Color(0.4, 0.8, 1.0, 1.0)
                 elif mutate_level == 1:
-                    pixel_sprite.modulate = Color(1.0, 0.85, 0.85, 1.0)
+                    body_anim.modulate = Color(1.0, 0.85, 0.85, 1.0)
                 elif mutate_level >= 2:
-                    pixel_sprite.modulate = Color(1.0, 0.65, 0.65, 1.0)
+                    body_anim.modulate = Color(1.0, 0.65, 0.65, 1.0)
                 else:
-                    pixel_sprite.modulate = Color.WHITE
+                    body_anim.modulate = Color.WHITE
         )
 
     for effect in effects:
