@@ -52,38 +52,49 @@ func _ready():
     build_mutate_badge()
 
 func build_pixel_sprite():
-    var ps_data = preload("res://scripts/PixelSprite.gd")
-    var data: Dictionary = _base_pattern()
-
     pixel_sprite = Sprite2D.new()
-    pixel_sprite.set_script(ps_data)
-    pixel_sprite.build(data["pattern"], data["palette"])
+    var path_map := {
+        "spider": "res://assets/sprites/enemy_spider.png",
+        "turret": "res://assets/sprites/enemy_turret.png",
+        "slime": "res://assets/sprites/enemy_slime.png",
+        "raider": "res://assets/sprites/enemy_raider.png",
+    }
+    var scale_map := {
+        "spider": 0.15, "turret": 0.18, "slime": 0.12, "raider": 0.15
+    }
+    var tex_path: String = path_map.get(enemy_type, "res://assets/sprites/enemy_spider.png")
+    var tex := load(tex_path)
+    if tex:
+        pixel_sprite.texture = tex
+        pixel_sprite.scale = Vector2(scale_map.get(enemy_type, 0.15), scale_map.get(enemy_type, 0.15))
+        pixel_sprite.centered = true
     add_child(pixel_sprite)
     pixel_sprite.z_index = 2
 
-    if enemy_type == "turret":
-        pixel_sprite.scale = Vector2(5, 5)
-
-func _base_pattern() -> Dictionary:
-    var ps_data = preload("res://scripts/PixelSprite.gd")
-    match enemy_type:
-        "spider": return ps_data.spider_pattern()
-        "turret": return ps_data.turret_pattern()
-        "slime": return ps_data.slime_pattern()
-        "raider": return ps_data.raider_pattern()
-    return ps_data.spider_pattern()
-
 func _rebuild_sprite_with_mutate():
-    """变异时重建像素精灵（颜色变化 + 放大）"""
-    var ps_data = preload("res://scripts/PixelSprite.gd")
-    var data: Dictionary = _base_pattern()
-    var mutated_palette = ps_data.mutate_color(data["palette"], mutate_seed)
-    pixel_sprite.build(data["pattern"], mutated_palette)
-    # 变异+ 放大 1.15x，变异++ 放大 1.35x
-    pixel_sprite.scale *= Vector2(1.15 + mutate_level * 0.1, 1.15 + mutate_level * 0.1)
-    # 变异发光效果
+    """变异时改变 modulate + 放大（不再重建纹理）"""
     if mutate_badge:
         mutate_badge.visible = true
+    # 变异+ 放大 1.15x，变异++ 放大 1.35x
+    var base_scale_map := {
+        "spider": 0.15, "turret": 0.18, "slime": 0.12, "raider": 0.15
+    }
+    var base_s: float = base_scale_map.get(enemy_type, 0.15)
+    var mult: float = 1.0 + float(mutate_level) * 0.15
+    pixel_sprite.scale = Vector2(base_s * mult, base_s * mult)
+    # 变异颜色：深色调 + 微发光
+    if mutate_level == 1:
+        pixel_sprite.modulate = Color(1.0, 0.7, 0.7, 1.0)
+    elif mutate_level >= 2:
+        pixel_sprite.modulate = Color(1.0, 0.45, 0.45, 1.0)
+        # 额外加一个发光点
+        var glow := PointLight2D.new()
+        glow.color = Color(1.0, 0.3, 0.3, 1.0)
+        glow.energy = 0.5
+        glow.texture_scale = 0.3
+        add_child(glow)
+        if not has_meta("_mutate_glow"):
+            set_meta("_mutate_glow", glow)
 
 func build_hp_bar():
     hp_bg = ColorRect.new()

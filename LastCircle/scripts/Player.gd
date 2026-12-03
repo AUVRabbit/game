@@ -39,16 +39,18 @@ func _ready():
     update_weapon_display()
 
 func build_pixel_sprite():
-    # 替换原来的 Sprite ColorRect 为像素精灵
+    # 清除旧精灵
     var old_sprite = get_node_or_null("Sprite")
     if old_sprite:
         old_sprite.queue_free()
     
     pixel_sprite = Sprite2D.new()
-    var ps_data = preload("res://scripts/PixelSprite.gd")
-    pixel_sprite.set_script(ps_data)
-    var data = ps_data.player_pattern()
-    pixel_sprite.build(data["pattern"], data["palette"])
+    var tex := load("res://assets/sprites/player.png")
+    if tex:
+        pixel_sprite.texture = tex
+        # AI 生成的图尺寸大，需要缩放适配游戏
+        pixel_sprite.scale = Vector2(0.15, 0.15)
+        pixel_sprite.centered = true
     add_child(pixel_sprite)
     pixel_sprite.z_index = 1
 
