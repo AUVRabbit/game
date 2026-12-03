@@ -1,0 +1,179 @@
+{
+  "recipes": {
+    // ===== 基础配方 (圈内就能炼) =====
+    "knockback_stick": {
+      "id": "knockback_stick",
+      "name": "击退短棍",
+      "inputs": ["wood_stick", "spring"],
+      "description": "击退效果让敌人碰不到你",
+      "rarity": "basic",
+      "auto_attack": {
+        "range": 48,
+        "attack_cd": 0.3,
+        "damage": 8,
+        "attack_type": "melee_sweep",
+        "effects": ["knockback"]
+      }
+    },
+    "electric_spring": {
+      "id": "electric_spring",
+      "name": "电击弹簧",
+      "inputs": ["copper_wire", "spring"],
+      "description": "麻痹+击退，控场利器",
+      "rarity": "basic",
+      "auto_attack": {
+        "range": 48,
+        "attack_cd": 0.35,
+        "damage": 6,
+        "attack_type": "melee_sweep",
+        "effects": ["knockback", "paralyze"]
+      }
+    },
+    "electric_pipe": {
+      "id": "electric_pipe",
+      "name": "电击钢管",
+      "inputs": ["steel_pipe", "copper_wire"],
+      "description": "麻痹+破甲，打炮塔神器",
+      "rarity": "basic",
+      "auto_attack": {
+        "range": 60,
+        "attack_cd": 0.4,
+        "damage": 12,
+        "attack_type": "melee_sweep",
+        "effects": ["paralyze", "armor_pierce"]
+      }
+    },
+    "dual_stick": {
+      "id": "dual_stick",
+      "name": "双棍",
+      "inputs": ["wood_stick", "steel_pipe"],
+      "description": "快速打击，防史莱姆分裂",
+      "rarity": "basic",
+      "auto_attack": {
+        "range": 48,
+        "attack_cd": 0.2,
+        "damage": 5,
+        "attack_type": "melee_dual_sweep",
+        "effects": []
+      }
+    },
+
+    // ===== 稀有配方 (需要稀有材料) =====
+    "electric_ring": {
+      "id": "electric_ring",
+      "name": "电击雷圈",
+      "inputs": ["copper_wire", "spring", "battery"],
+      "description": "范围麻痹，一炸一片",
+      "rarity": "rare",
+      "auto_attack": {
+        "range": 72,
+        "attack_cd": 0.5,
+        "damage": 10,
+        "attack_type": "aoe_ring",
+        "effects": ["paralyze"]
+      }
+    },
+    "mechanical_hammer": {
+      "id": "mechanical_hammer",
+      "name": "机械弹簧锤",
+      "inputs": ["steel_pipe", "gear", "spring"],
+      "description": "击退+破甲+高伤，精英杀手",
+      "rarity": "rare",
+      "auto_attack": {
+        "range": 60,
+        "attack_cd": 0.7,
+        "damage": 25,
+        "attack_type": "melee_heavy",
+        "effects": ["knockback", "armor_pierce"]
+      }
+    },
+    "corrosive_stick": {
+      "id": "corrosive_stick",
+      "name": "腐蚀击退棍",
+      "inputs": ["wood_stick", "corrosive_liquid", "spring"],
+      "description": "击退+持续掉血，防分裂",
+      "rarity": "rare",
+      "auto_attack": {
+        "range": 48,
+        "attack_cd": 0.35,
+        "damage": 7,
+        "attack_type": "melee_sweep",
+        "effects": ["knockback", "dot"]
+      }
+    },
+
+    // ===== 传说配方 (需要圈外传说材料) =====
+    "auto_ai_shocker": {
+      "id": "auto_ai_shocker",
+      "name": "AI自动电击棒",
+      "inputs": ["copper_wire", "spring", "ai_core"],
+      "description": "远程自动索敌+麻痹+击退，站圈内打圈外",
+      "rarity": "legendary",
+      "auto_attack": {
+        "range": 240,
+        "attack_cd": 0.4,
+        "damage": 14,
+        "attack_type": "auto_projectile",
+        "effects": ["knockback", "paralyze"]
+      }
+    },
+    "fusion_hammer": {
+      "id": "fusion_hammer",
+      "name": "聚变重锤",
+      "inputs": ["steel_pipe", "fusion_cell", "gear"],
+      "description": "破甲+范围爆炸，清场神器",
+      "rarity": "legendary",
+      "auto_attack": {
+        "range": 96,
+        "attack_cd": 1.2,
+        "damage": 30,
+        "attack_type": "aoe_explosion",
+        "effects": ["armor_pierce", "explosion"]
+      }
+    },
+    "antimatter_weapon": {
+      "id": "antimatter_weapon",
+      "name": "反物质神器",
+      "inputs": ["antimatter", "wood_stick", "copper_wire"],
+      "description": "随机超强特性，每局不一样",
+      "rarity": "legendary",
+      "auto_attack": {
+        "range": 180,
+        "attack_cd": 0.25,
+        "damage": 50,
+        "attack_type": "auto_projectile",
+        "effects": ["knockback", "paralyze", "armor_pierce", "dot"]
+      }
+    },
+
+    // ===== 隐藏配方 (实验发现) =====
+    "electric_gun": {
+      "id": "electric_gun",
+      "name": "电击枪",
+      "inputs": ["wood_stick", "copper_wire", "battery"],
+      "description": "远程射击+麻痹",
+      "rarity": "hidden",
+      "auto_attack": {
+        "range": 280,
+        "attack_cd": 0.5,
+        "damage": 16,
+        "attack_type": "auto_projectile",
+        "effects": ["paralyze"]
+      }
+    },
+    "corrosive_trap": {
+      "id": "corrosive_trap",
+      "name": "腐蚀陷阱",
+      "inputs": ["spring", "gear", "corrosive_liquid"],
+      "description": "自动放置，踩中掉血",
+      "rarity": "hidden",
+      "auto_attack": {
+        "range": 24,
+        "attack_cd": 2.0,
+        "damage": 8,
+        "attack_type": "place_trap",
+        "effects": ["dot"]
+      }
+    }
+  }
+}

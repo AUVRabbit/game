@@ -1,0 +1,25 @@
+[gd_scene load_steps=3 format=3 uid="uid://benemy00000003"]
+
+[ext_resource type="Script" path="res://scripts/Enemy.gd" id="1_enemy"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_enemy"]
+radius = 12.0
+
+[node name="EnemySlime" type="CharacterBody2D" groups=["enemy"]]
+script = ExtResource("1_enemy")
+enemy_type = "slime"
+move_speed = 50.0
+max_hp = 20
+contact_damage = 6
+attack_range = 24.0
+attack_cd = 1.2
+
+[node name="Sprite" type="ColorRect" parent="."]
+offset_left = -10.0
+offset_top = -10.0
+offset_right = 10.0
+offset_bottom = 10.0
+color = Color(0.2, 0.8, 0.3, 1.0)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_enemy")

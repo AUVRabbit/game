@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <circle cx="64" cy="64" r="58" fill="#1a1426"/>
+  <circle cx="64" cy="64" r="45" fill="none" stroke="#ffd766" stroke-width="3" stroke-dasharray="8,4">
+    <animate attributeName="stroke-dashoffset" from="0" to="24" dur="1s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="64" cy="64" r="15" fill="#3366aa"/>
+  <rect x="30" y="10" width="4" height="20" fill="#cc4444"/>
+  <rect x="94" y="10" width="4" height="20" fill="#cc4444"/>
+  <rect x="30" y="98" width="4" height="20" fill="#cc4444"/>
+  <rect x="94" y="98" width="4" height="20" fill="#cc4444"/>
+  <circle cx="40" cy="40" r="4" fill="#884466"/>
+  <circle cx="88" cy="40" r="4" fill="#884466"/>
+  <circle cx="40" cy="88" r="4" fill="#884466"/>
+  <circle cx="88" cy="88" r="4" fill="#884466"/>
+</svg>

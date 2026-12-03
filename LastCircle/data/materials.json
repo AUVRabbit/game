@@ -1,0 +1,79 @@
+{
+  "materials": {
+    // ===== 基础材料 (圈内随便捡) =====
+    "wood_stick": {
+      "id": "wood_stick",
+      "name": "木棍",
+      "rarity": "basic",
+      "color": "#8B4513",
+      "icon_hint": "stick"
+    },
+    "steel_pipe": {
+      "id": "steel_pipe",
+      "name": "钢管",
+      "rarity": "basic",
+      "color": "#808080",
+      "icon_hint": "pipe"
+    },
+    "spring": {
+      "id": "spring",
+      "name": "弹簧",
+      "rarity": "basic",
+      "color": "#C0C0C0",
+      "icon_hint": "spring"
+    },
+    "copper_wire": {
+      "id": "copper_wire",
+      "name": "铜线",
+      "rarity": "basic",
+      "color": "#B87333",
+      "icon_hint": "wire"
+    },
+
+    // ===== 稀有材料 (圈内 30s 刷的材料盒) =====
+    "gear": {
+      "id": "gear",
+      "name": "齿轮",
+      "rarity": "rare",
+      "color": "#FFD700",
+      "icon_hint": "gear"
+    },
+    "battery": {
+      "id": "battery",
+      "name": "电池",
+      "rarity": "rare",
+      "color": "#32CD32",
+      "icon_hint": "battery"
+    },
+    "corrosive_liquid": {
+      "id": "corrosive_liquid",
+      "name": "腐蚀液",
+      "rarity": "rare",
+      "color": "#00FF00",
+      "icon_hint": "bottle"
+    },
+
+    // ===== 传说材料 (圈外发光宝箱) =====
+    "ai_core": {
+      "id": "ai_core",
+      "name": "AI核心",
+      "rarity": "legendary",
+      "color": "#00BFFF",
+      "icon_hint": "core"
+    },
+    "fusion_cell": {
+      "id": "fusion_cell",
+      "name": "聚变电池",
+      "rarity": "legendary",
+      "color": "#FF4500",
+      "icon_hint": "cell"
+    },
+    "antimatter": {
+      "id": "antimatter",
+      "name": "反物质碎片",
+      "rarity": "legendary",
+      "color": "#FF00FF",
+      "icon_hint": "shard"
+    }
+  }
+}
