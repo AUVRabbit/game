@@ -14,12 +14,5 @@ contact_damage = 8
 attack_range = 28.0
 attack_cd = 0.8
 
-[node name="Sprite" type="ColorRect" parent="."]
-offset_left = -12.0
-offset_top = -12.0
-offset_right = 12.0
-offset_bottom = 12.0
-color = Color(0.6, 0.2, 0.3, 1.0)
-
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_enemy")
