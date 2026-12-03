@@ -50,7 +50,7 @@ func build_pixel_sprite():
     for i in range(4):
         frames.add_frame("walk", load("res://assets/anim/player_walk%d.png" % (i + 1)))
     frames.set_animation_speed("walk", 8.0)
-    frames.set_loop("walk", true)
+    frames.set_animation_loop("walk", true)
     body_anim.sprite_frames = frames
     body_anim.scale = Vector2(0.15, 0.15)
     body_anim.centered = true

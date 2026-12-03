@@ -66,7 +66,7 @@ func build_body_anim():
     for i in range(cfg["count"]):
         frames.add_frame("walk", load(str(cfg["path"]) % (i + 1)))
     frames.set_animation_speed("walk", cfg["speed"])
-    frames.set_loop("walk", true)
+    frames.set_animation_loop("walk", true)
     body_anim.sprite_frames = frames
     body_anim.scale = Vector2(scale_map.get(enemy_type, 0.15), scale_map.get(enemy_type, 0.15))
     body_anim.centered = true
