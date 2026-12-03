@@ -1,8 +1,11 @@
-[gd_scene load_steps=4 format=3 uid="uid://bgame000000001"]
+[gd_scene load_steps=6 format=3 uid="uid://bgame000000001"]
 
-[ext_resource type="Script" path="res://scripts/WorldManager.gd" id="2_world"]
-[ext_resource type="Script" path="res://scripts/HUD.gd" id="3_hud"]
-[ext_resource type="Script" path="res://scripts/AutoScreenshot.gd" id="4_ss"]
+[ext_resource type="Script" path="res://scripts/WorldManager.gd" id="1_world"]
+[ext_resource type="Script" path="res://scripts/Shield.gd" id="2_shield"]
+[ext_resource type="Script" path="res://scripts/Player.gd" id="3_player"]
+[ext_resource type="Script" path="res://scripts/FogOfWar.gd" id="4_fog"]
+[ext_resource type="Script" path="res://scripts/HUD.gd" id="5_hud"]
+[ext_resource type="Script" path="res://scripts/AutoScreenshot.gd" id="6_ss"]
 
 [node name="Main" type="Node2D"]
 
@@ -14,7 +17,24 @@ offset_bottom = 700.0
 color = Color(0.08, 0.06, 0.12, 1.0)
 
 [node name="World" type="Node2D" parent="."]
-script = ExtResource("2_world")
+script = ExtResource("1_world")
+
+[node name="CraftingUI" type="Control" parent="World"]
+visible = false
+
+
+[node name="Shield" type="Area2D" parent="World"]
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+script = ExtResource("2_shield")
+
+[node name="Player" type="CharacterBody2D" parent="World"]
+script = ExtResource("3_player")
+
+[node name="FogOfWar" type="Node2D" parent="World"]
+script = ExtResource("4_fog")
+group = ["fog"]
 
 [node name="Camera2D" type="Camera2D" parent="."]
 zoom = Vector2(1.0, 1.0)
@@ -22,10 +42,10 @@ position_smoothing_enabled = true
 position_smoothing_speed = 8.0
 
 [node name="HUD" type="Node2D" parent="."]
-script = ExtResource("3_hud")
+script = ExtResource("5_hud")
 
 [node name="AutoScreenshot" type="Node" parent="."]
-script = ExtResource("4_ss")
+script = ExtResource("6_ss")
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
 layer = 10

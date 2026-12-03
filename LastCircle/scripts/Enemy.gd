@@ -1,12 +1,17 @@
 extends CharacterBody2D
 
-# ===== 敌人基类 =====
-# 像素精灵 + HP 条 + 状态视觉反馈（被击退/麻痹/掉血）
+# ===== 敌人基类（含变异吞噬系统）=====
+# - 像素精灵 + HP 条 + 状态视觉反馈
+# - 变异等级：0=普通，1=变异+，2=变异++
+#   吞噬比自己小/同级的敌人 → 升级 → HP/伤害/掉落递增
+# - 玩家视野外自动隐藏（FogOfWar 控制）
 
 signal enemy_died
+signal enemy_mutated(new_level: int, mutator, target)
 
 const SPEED_NORMAL: float = 60.0
 
+# ===== 基础属性 =====
 @export var enemy_type: String = "spider"
 @export var move_speed: float = SPEED_NORMAL
 @export var max_hp: int = 30
@@ -23,10 +28,20 @@ var is_knocked: bool = false
 var knockback_dir: Vector2 = Vector2.ZERO
 var shield_node: Node = null
 
+# ===== 变异系统 =====
+var mutate_level: int = 0              # 0=普通, 1=变异+，2=变异++
+var can_mutate: bool = false           # 本局是否可能变异（由 WorldManager 决定）
+var mutate_seed: int = 0               # 变异颜色种子
+var is_mutated: bool = false            # 是否已经变异/吞噬过
+
+# 视野内可见标志（由 FogOfWar 设置）
+var in_view: bool = true
+
 # 视觉组件
 var pixel_sprite: Sprite2D = null
 var hp_bg: ColorRect
 var hp_fill: ColorRect
+var mutate_badge: Label = null
 
 func _ready():
     hp = max_hp
@@ -34,59 +49,82 @@ func _ready():
     shield_node = get_tree().get_first_node_in_group("shield")
     build_pixel_sprite()
     build_hp_bar()
+    build_mutate_badge()
 
 func build_pixel_sprite():
-    var data: Dictionary = {}
     var ps_data = preload("res://scripts/PixelSprite.gd")
-    
-    match enemy_type:
-        "spider":
-            data = ps_data.spider_pattern()
-        "turret":
-            data = ps_data.turret_pattern()
-        "slime":
-            data = ps_data.slime_pattern()
-        "raider":
-            data = ps_data.raider_pattern()
-        _:
-            data = ps_data.spider_pattern()
-    
+    var data: Dictionary = _base_pattern()
+
     pixel_sprite = Sprite2D.new()
     pixel_sprite.set_script(ps_data)
     pixel_sprite.build(data["pattern"], data["palette"])
     add_child(pixel_sprite)
     pixel_sprite.z_index = 2
-    
-    # 根据敌人类型调整缩放（炮塔稍大）
+
     if enemy_type == "turret":
         pixel_sprite.scale = Vector2(5, 5)
 
+func _base_pattern() -> Dictionary:
+    var ps_data = preload("res://scripts/PixelSprite.gd")
+    match enemy_type:
+        "spider": return ps_data.spider_pattern()
+        "turret": return ps_data.turret_pattern()
+        "slime": return ps_data.slime_pattern()
+        "raider": return ps_data.raider_pattern()
+    return ps_data.spider_pattern()
+
+func _rebuild_sprite_with_mutate():
+    """变异时重建像素精灵（颜色变化 + 放大）"""
+    var ps_data = preload("res://scripts/PixelSprite.gd")
+    var data: Dictionary = _base_pattern()
+    var mutated_palette = ps_data.mutate_color(data["palette"], mutate_seed)
+    pixel_sprite.build(data["pattern"], mutated_palette)
+    # 变异+ 放大 1.15x，变异++ 放大 1.35x
+    pixel_sprite.scale *= Vector2(1.15 + mutate_level * 0.1, 1.15 + mutate_level * 0.1)
+    # 变异发光效果
+    if mutate_badge:
+        mutate_badge.visible = true
+
 func build_hp_bar():
-    # HP 条默认隐藏，受伤后显示 3s
     hp_bg = ColorRect.new()
     hp_bg.size = Vector2(32, 4)
     hp_bg.color = Color(0.1, 0.1, 0.15, 0.95)
     hp_bg.z_index = 10
     hp_bg.visible = false
     add_child(hp_bg)
-    
+
     hp_fill = ColorRect.new()
     hp_fill.size = Vector2(32, 4)
     hp_fill.color = Color(1.0, 0.85, 0.2, 1.0)
     hp_fill.z_index = 11
     hp_fill.visible = false
     add_child(hp_fill)
-    
-    # HP 可见倒计时
+
     set_meta("hp_visible_timer", 0.0)
 
+func build_mutate_badge():
+    """变异等级徽章（头顶）"""
+    mutate_badge = Label.new()
+    mutate_badge.size = Vector2(24, 12)
+    mutate_badge.position = Vector2(-12, -40)
+    mutate_badge.add_theme_font_size_override("font_size", 12)
+    mutate_badge.add_theme_color_override("font_color", Color(1.0, 0.2, 0.2))
+    mutate_badge.text = "!!"
+    mutate_badge.visible = false
+    mutate_badge.z_index = 12
+    add_child(mutate_badge)
+
 func _process(delta):
-    # HP 条位置（头顶）
+    # HP 条位置
     hp_bg.position = Vector2(-16, -28)
     hp_fill.position = Vector2(-16, -28)
     hp_fill.size.x = 32 * (float(hp) / float(max_hp))
-    
-    # HP 条显示倒计时
+
+    # 变异 HP 颜色（橙→红）
+    if mutate_level >= 1:
+        hp_fill.color = Color(1.0, 0.3 + 0.3 * (1 - float(hp)/max_hp), 0.2, 1.0)
+
+    # HP 倒计时
     var timer = get_meta("hp_visible_timer", 0.0)
     if timer > 0:
         timer -= delta
@@ -96,43 +134,82 @@ func _process(delta):
         if timer <= 0:
             hp_bg.visible = false
             hp_fill.visible = false
-    
-    # 麻痹视觉效果：精灵抖动
+
+    # 视野外隐藏整个敌人（含 HP 条）
+    visible = in_view or _is_explored_pos()
+
+    # 麻痹视觉
     if stun_timer > 0 and pixel_sprite:
-        pixel_sprite.modulate = Color(0.4, 0.8, 1.0, 1.0)  # 蓝色调
+        pixel_sprite.modulate = Color(0.4, 0.8, 1.0, 1.0)
         pixel_sprite.position.x = sin(Time.get_ticks_msec() / 30.0) * 2
     elif pixel_sprite:
-        pixel_sprite.modulate = Color.WHITE
+        if mutate_level == 1:
+            pixel_sprite.modulate = Color(1.0, 0.85, 0.85, 1.0)  # 微红
+        elif mutate_level >= 2:
+            pixel_sprite.modulate = Color(1.0, 0.65, 0.65, 1.0)  # 明显红
+        else:
+            pixel_sprite.modulate = Color.WHITE
         pixel_sprite.position.x = 0
+
+func _is_explored_pos() -> bool:
+    """是否在已探索过的区域（灰色轮廓可见）"""
+    var fog := get_tree().get_first_node_in_group("fog")
+    if fog and fog.has_method("is_explored"):
+        return fog.is_explored(global_position)
+    return false
 
 func _physics_process(delta):
     attack_timer -= delta
-    
     if is_knocked:
         position += knockback_dir * 300.0 * delta
         knockback_dir *= 0.9
         if knockback_dir.length() < 5.0:
             is_knocked = false
         return
-    
     if stun_timer > 0:
         stun_timer -= delta
         velocity = Vector2.ZERO
         move_and_slide()
         return
-    
     if dot_timer > 0:
         dot_timer -= delta
         hp -= dot_damage * delta
         if hp <= 0:
             die()
             return
-    
     var player = find_player()
     if player:
         update_ai(player, delta)
-    
     move_and_slide()
+
+    # ===== 变异吞噬逻辑 =====
+    if mutate_level < 2 and can_mutate and is_mutated:
+        # 只有变异后的敌人会尝试吞噬（避免无限递归）
+        var nearby := get_tree().get_nodes_in_group("enemy")
+        for other in nearby:
+            if other == self or not is_instance_valid(other):
+                continue
+            if other.mutate_level < mutate_level or other.mutate_level == mutate_level:
+                if other.global_position.distance_to(global_position) < 28:
+                    _devour(other)
+                    break
+
+func _devour(target: Node):
+    """吞噬同类升级"""
+    # 不能吞噬玩家或完全死亡的
+    if not target.has_method("take_damage"):
+        return
+    # 吞噬
+    mutate_level = min(mutate_level + 1, 2)
+    max_hp += 20
+    hp += 15
+    contact_damage += 3
+    mutate_seed = randi()
+    _rebuild_sprite_with_mutate()
+    target.enemy_died.emit(target)
+    target.queue_free()
+    # 吞噬特效（屏幕抖动小）
+    emit_signal("enemy_mutated", mutate_level, self, target)
 
 func find_player() -> Node:
     var players = get_tree().get_nodes_in_group("player")
@@ -142,11 +219,10 @@ func find_player() -> Node:
 
 func update_ai(player: Node, delta: float):
     var dist = player.global_position.distance_to(global_position)
-    
+
     if shield_node and shield_node.is_active:
         var enemy_in = shield_node.is_point_inside(global_position)
         var player_in = shield_node.is_point_inside(player.global_position)
-        
         if player_in and not enemy_in:
             if enemy_type == "turret":
                 velocity = Vector2.ZERO
@@ -154,7 +230,7 @@ func update_ai(player: Node, delta: float):
             var dir_to_center = (shield_node.center - global_position).normalized()
             velocity = dir_to_center * move_speed * 0.5
             return
-    
+
     if dist <= attack_range:
         if attack_timer <= 0:
             if player.has_method("take_damage"):
@@ -166,23 +242,23 @@ func update_ai(player: Node, delta: float):
         velocity = dir * move_speed
 
 func take_damage(amount: int, effects: Array = []):
-    var final_damage = amount
-    hp -= final_damage
-    
-    # HP 条显示 3s
+    hp -= amount
     set_meta("hp_visible_timer", 3.0)
-    
-    # 闪白 0.08s
+
     if pixel_sprite:
         pixel_sprite.modulate = Color(1.5, 1.5, 1.5, 1.0)
         get_tree().create_timer(0.08).timeout.connect(func():
             if pixel_sprite:
                 if stun_timer > 0:
                     pixel_sprite.modulate = Color(0.4, 0.8, 1.0, 1.0)
+                elif mutate_level == 1:
+                    pixel_sprite.modulate = Color(1.0, 0.85, 0.85, 1.0)
+                elif mutate_level >= 2:
+                    pixel_sprite.modulate = Color(1.0, 0.65, 0.65, 1.0)
                 else:
                     pixel_sprite.modulate = Color.WHITE
         )
-    
+
     for effect in effects:
         match effect:
             "knockback":
@@ -196,11 +272,13 @@ func take_damage(amount: int, effects: Array = []):
             "dot":
                 dot_timer = 3.0
                 dot_damage = max(dot_damage, 2)
-    
+
     if hp <= 0:
         die()
 
 func die():
     enemy_died.emit(self)
     GameManager.kill_count += 1
+    # 记录击杀资料（用于 WorldManager 的变异概率）
+    GameManager.record_kill(enemy_type, mutate_level)
     queue_free()

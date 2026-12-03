@@ -1,14 +1,23 @@
 extends Node
 
 # ===== 全局游戏管理器 =====
-# 负责加载数据、管理游戏状态、存档
 
 signal state_changed(new_state)
 signal inventory_changed()
 
-enum GameState { MENU, PLAYING, GAMEOVER, VICTORY }
+# 状态常量
+const MENU := 0
+const PLAYING := 1
+const GAMEOVER := 2
+const VICTORY := 3
+# 枚举类（给代码引用 State.PLAYING 用）
+class State:
+    const MENU := 0
+    const PLAYING := 1
+    const GAMEOVER := 2
+    const VICTORY := 3
 
-var current_state: int = GameState.MENU
+var current_state: int = MENU
 var materials_data: Dictionary = {}
 var recipes_data: Dictionary = {}
 
@@ -21,6 +30,7 @@ var inventory: Dictionary = {}  # {material_id: count}
 var crafted_weapons: Array = []  # 本局炼过的武器 recipe ids
 var survived_time: float = 0.0
 var kill_count: int = 0
+var kill_records: Dictionary = {}  # {enemy_type: kill_count} 本局击杀资料
 
 const SAVE_PATH = "user://meta_progress.json"
 const SHIELD_DURATION: float = 180.0  # 3 分钟
@@ -68,7 +78,7 @@ func save_progress():
         file.store_string(JSON.stringify(data))
 
 func start_game():
-    current_state = GameState.PLAYING
+    current_state = PLAYING
     inventory.clear()
     crafted_weapons.clear()
     survived_time = 0.0
@@ -79,16 +89,16 @@ func start_game():
     state_changed.emit(current_state)
 
 func go_to_menu():
-    current_state = GameState.MENU
+    current_state = MENU
     state_changed.emit(current_state)
 
 func game_over():
-    current_state = GameState.GAMEOVER
+    current_state = GAMEOVER
     save_progress()
     state_changed.emit(current_state)
 
 func victory():
-    current_state = GameState.VICTORY
+    current_state = VICTORY
     save_progress()
     state_changed.emit(current_state)
 
@@ -115,6 +125,12 @@ func has_materials(inputs: Array) -> bool:
         if inventory.get(mat_id, 0) < temp[mat_id]:
             return false
     return true
+
+func instance() -> Node:
+    return get_node("/root/GameManager")
+
+func record_kill(enemy_type: String, mutate_level: int = 0):
+    kill_records[enemy_type] = kill_records.get(enemy_type, 0) + 1
 
 func craft_recipe(recipe_id: String) -> bool:
     if not recipes_data.has(recipe_id):

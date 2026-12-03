@@ -1,180 +1,167 @@
 extends Node2D
 
-# ===== 游戏世界管理 =====
-# 负责生成安全圈、炼金炉、敌人、材料、宝箱
+# ===== 世界管理：安全圈 / 敌人生成 / 材料刷新 / 视野雾 / 变异 =====
 
-const SHIELD_CLASS = preload("res://scenes/world/Shield.tscn")
-const PLAYER_CLASS = preload("res://scenes/player/Player.tscn")
-const FURNACE_CLASS = preload("res://scenes/crafting/CraftingFurnace.tscn")
-const CRAFTUI_CLASS = preload("res://scenes/ui/CraftingUI.tscn")
-const MATERIAL_CLASS = preload("res://scenes/world/MaterialPickup.tscn")
-const ENEMY_SPIDER = preload("res://scenes/enemies/EnemySpider.tscn")
-const ENEMY_TURRET = preload("res://scenes/enemies/EnemyTurret.tscn")
-const ENEMY_SLIME = preload("res://scenes/enemies/EnemySlime.tscn")
-const ENEMY_RAIDER = preload("res://scenes/enemies/EnemyRaider.tscn")
+@onready var player = $Player
+@onready var shield = $Shield
+@onready var fog = $FogOfWar
 
-const WORLD_SIZE: float = 1200.0
-const SPAWN_BOUNDARY: float = 500.0
+const SPAWN_RADIUS_OUTER := 360.0
+const SPAWN_RADIUS_INNER := 180.0
+const ENEMY_SPAWN_INTERVAL := 4.0
+const MATERIAL_SPAWN_INTERVAL := 3.5
 
-var shield: Node = null
-var player: Node = null
-var craft_ui: Node = null
-var material_spawn_timer: float = 0.0
-var enemy_spawn_timer: float = 0.0
-var rarespawn_timer: float = 0.0
+var shield_center := Vector2(480, 300)
+var shield_radius := 160.0
+var timer_elapsed: float = 0.0
+var last_enemy_spawn: float = 0.0
+var last_material_spawn: float = 0.0
+var shield_crossed: bool = false
+var survive_timer: float = 0.0
+var fog_node: Node = null
 
 func _ready():
-    GameManager.start_game()
-    GameManager.state_changed.connect(on_state_changed)
-    
-    spawn_shield()
-    spawn_player()
+    shield.setup(shield_center, shield_radius)
+    fog_node = fog
+    fog_node.setup(player)
+
+    _spawn_initial_content()
+    _spawn_initial_enemies()
+    _spawn_initial_materials()
+
+# ===== 初始化 =====
+func _spawn_initial_content():
     spawn_furnace()
-    spawn_initial_materials()
-    spawn_initial_enemies()
-    
-    craft_ui = CRAFTUI_CLASS.instantiate()
-    add_child(craft_ui)
 
-func spawn_shield():
-    shield = SHIELD_CLASS.instantiate()
-    shield.position = Vector2.ZERO
-    shield.shield_disappeared.connect(on_shield_disappeared)
-    add_child(shield)
+func _spawn_initial_enemies():
+    for _i in range(5):
+        spawn_enemy_at_random()
 
-func spawn_player():
-    player = PLAYER_CLASS.instantiate()
-    player.position = Vector2(0, 0)
-    player.add_to_group("player")
-    add_child(player)
+func _spawn_initial_materials():
+    for _i in range(6):
+        spawn_material_at(random_point_inside_shield(), false)
+    # 圈外稀有宝箱
+    for _i in range(2):
+        spawn_material_at(random_point_outside_shield_close(), true)
 
-func spawn_furnace():
-    var f = FURNACE_CLASS.instantiate()
-    f.position = Vector2(60, 0)
-    f.furnace_interacted.connect(_on_furnace_interacted)
-    add_child(f)
+# ===== 每帧 =====
+func _process(delta):
+    if GameManager.current_state != GameManager.State.PLAYING:
+        return
 
-func spawn_initial_materials():
-    # 圈内随机刷基础材料
-    for i in range(5):
-        var pos = random_point_inside_shield()
-        spawn_material(pos, "basic")
-    
-    # 圈边宝箱
-    var treasure_pos = random_point_outside_shield_close()
-    spawn_material(treasure_pos, "legendary")
+    timer_elapsed += delta
+    shield.update(delta)
+    _update_enemy_view_visibility()
 
-func spawn_initial_enemies():
-    for i in range(6):
-        spawn_enemy_at_random("spider")
-    for i in range(2):
-        spawn_enemy_at_random("turret")
-    for i in range(3):
-        spawn_enemy_at_random("slime")
+    if shield_crossed and shield.is_disappeared:
+        survive_timer += delta
+        if survive_timer >= 30.0:
+            GameManager.victory()
+            return
 
+    # 自动刷新敌人（圈外）
+    if timer_elapsed - last_enemy_spawn >= ENEMY_SPAWN_INTERVAL and _count_enemies() < 14:
+        spawn_enemy_at_random()
+        # 一定概率变异（越早变异概率越低，越晚越高）
+        if shield.is_disappeared:
+            _maybe_mutate_new_spawn()
+        last_enemy_spawn = timer_elapsed
+
+    # 自动刷新圈内材料
+    if not shield.is_disappeared and timer_elapsed - last_material_spawn >= MATERIAL_SPAWN_INTERVAL:
+        spawn_material_at(random_point_inside_shield(), false)
+        last_material_spawn = timer_elapsed
+
+    # 玩家跨出圈 → 圈立即消失
+    if not shield_crossed and shield.is_active:
+        if player.position.distance_to(shield.center) > shield.radius - 2:
+            shield.on_player_exit()
+            shield_crossed = true
+            survive_timer = 0.0
+
+func _count_enemies() -> int:
+    return get_tree().get_nodes_in_group("enemy").size()
+
+# ===== 视野同步 =====
+func _update_enemy_view_visibility():
+    """每帧更新所有敌人的 in_view 标志"""
+    var enemies := get_tree().get_nodes_in_group("enemy")
+    for e in enemies:
+        if fog_node and fog_node.has_method("is_in_view"):
+            e.in_view = fog_node.is_in_view(e)
+
+# ===== 变异生成 =====
+func _maybe_mutate_new_spawn():
+    """圈消失后刷新的敌人有概率变异（随时间递增）"""
+    var seconds_after_shield_gone := survive_timer
+    # 基础概率 15% + 每秒 +2%，最高 70%
+    var prob := clampf(0.15 + seconds_after_shield_gone * 0.02, 0.15, 0.70)
+    if randf() < prob:
+        var enemies := get_tree().get_nodes_in_group("enemy")
+        if enemies.size() > 0:
+            var e: Node = enemies[randi() % enemies.size()]
+            e.mutate_level = 1
+            e.can_mutate = true
+            e.is_mutated = true
+            e.mutate_seed = randi()
+            e._rebuild_sprite_with_mutate()
+            e.max_hp += 15
+            e.hp = e.max_hp
+            e.contact_damage += 3
+
+# ===== 随机点 =====
 func random_point_inside_shield() -> Vector2:
-    var angle = randf() * TAU
-    var dist = randf() * (shield.radius - 30)
-    return Vector2(cos(angle) * dist, sin(angle) * dist) + shield.position
+    var angle: float = randf_range(0.0, TAU)
+    var r: float = sqrt(randf()) * (shield.radius - 20.0)
+    return shield.center + Vector2(cos(angle), sin(angle)) * r
 
 func random_point_outside_shield() -> Vector2:
-    var angle = randf() * TAU
-    var dist = shield.radius + 50 + randf() * SPAWN_BOUNDARY
-    return Vector2(cos(angle) * dist, sin(angle) * dist) + shield.position
+    var angle: float = randf_range(0.0, TAU)
+    var r: float = randf_range(shield.radius + 30.0, shield.radius + SPAWN_RADIUS_OUTER - 60.0)
+    return shield.center + Vector2(cos(angle), sin(angle)) * r
 
 func random_point_outside_shield_close() -> Vector2:
-    var angle = randf() * TAU
-    var dist = shield.radius + 30 + randf() * 60
-    return Vector2(cos(angle) * dist, sin(angle) * dist) + shield.position
+    var angle: float = randf_range(0.0, TAU)
+    var r: float = randf_range(shield.radius + 15.0, shield.radius + 60.0)
+    return shield.center + Vector2(cos(angle), sin(angle)) * r
 
-func spawn_material(pos: Vector2, tier: String):
-    var mat = MATERIAL_CLASS.instantiate()
-    
-    var mat_id: String
-    var rare = false
-    
-    if tier == "basic":
-        var pool = ["wood_stick", "steel_pipe", "spring", "copper_wire"]
-        mat_id = pool.pick_random()
-        rare = false
-    elif tier == "rare":
-        var pool = ["gear", "battery", "corrosive_liquid"]
-        mat_id = pool.pick_random()
-        rare = true
-    elif tier == "legendary":
-        var pool = ["ai_core", "fusion_cell", "antimatter"]
-        mat_id = pool.pick_random()
-        rare = true
-    else:
-        mat_id = "wood_stick"
-    
-    mat.material_id = mat_id
-    mat.rare = rare
-    mat.position = pos
-    add_child(mat)
+# ===== 生成实体 =====
+func spawn_furnace():
+    var furnace_script = preload("res://scripts/CraftingFurnace.gd")
+    var furnace := Area2D.new()
+    furnace.set_script(furnace_script)
+    furnace.name = "CraftingFurnace"
+    furnace.position = shield.center + Vector2(60, 0)
+    add_child(furnace)
 
-func spawn_enemy_at_random(type: String):
-    var enemy: CharacterBody2D
-    
-    match type:
-        "spider":
-            enemy = ENEMY_SPIDER.instantiate()
-        "turret":
-            enemy = ENEMY_TURRET.instantiate()
-        "slime":
-            enemy = ENEMY_SLIME.instantiate()
-        "raider":
-            enemy = ENEMY_RAIDER.instantiate()
-        _:
-            enemy = ENEMY_SPIDER.instantiate()
-    
-    enemy.enemy_died.connect(func(e): on_enemy_died(e))
-    enemy.position = random_point_outside_shield()
-    add_child(enemy)
+func spawn_material_at(pos: Vector2, is_rare: bool):
+    var material_script = preload("res://scripts/MaterialPickup.gd")
+    var m := Area2D.new()
+    m.set_script(material_script)
+    m.position = pos
+    m.set_meta("is_rare", is_rare)
+    add_child(m)
 
-func _process(delta):
-    if shield and shield.is_active:
-        # 圈内定期刷材料
-        material_spawn_timer -= delta
-        if material_spawn_timer <= 0:
-            material_spawn_timer = 5.0
-            if get_tree().get_nodes_in_group("enemy").size() < 20:
-                var pos = random_point_inside_shield()
-                spawn_material(pos, "basic")
-        
-        # 每 30 秒刷稀有材料盒
-        rarespawn_timer -= delta
-        if rarespawn_timer <= 0:
-            rarespawn_timer = 30.0
-            var pos = random_point_inside_shield()
-            spawn_material(pos, "rare")
-        
-        # 圈外定期刷敌人
-        enemy_spawn_timer -= delta
-        if enemy_spawn_timer <= 0:
-            enemy_spawn_timer = 4.0
-            if get_tree().get_nodes_in_group("enemy").size() < 15:
-                var types = ["spider", "slime", "turret"]
-                spawn_enemy_at_random(types.pick_random())
+func spawn_enemy_at_random():
+    var types: Array = ["spider", "slime", "turret", "raider", "spider", "slime", "spider", "slime"]
+    var type: String = types[randi() % types.size()]
+    spawn_enemy(type, random_point_outside_shield())
 
-func on_enemy_died(enemy: Node):
-    # 有概率掉落材料
-    if randf() < 0.6:
-        spawn_material(enemy.position, "basic")
+func spawn_enemy(type: String, pos: Vector2):
+    var enemy_script = preload("res://scripts/Enemy.gd")
+    var e = CharacterBody2D.new()
+    e.set_script(enemy_script)
+    e.enemy_type = type
+    e.position = pos
+    add_child(e)
+    # 连接死亡信号（如果已经 ready）
+    e.enemy_died.connect(_on_enemy_died.bind(e))
 
-func _on_furnace_interacted(furnace: Node):
-    if not player:
+func _on_enemy_died(_ref, dead_enemy: Node):
+    if not dead_enemy:
         return
-    craft_ui.open_for(player)
-
-func on_shield_disappeared(reason: String):
-    print("Shield disappeared due to: " + reason)
-    # 倒计时 30 秒后检查胜利
-    get_tree().create_timer(30.0).timeout.connect(_on_survival_time_up)
-
-func _on_survival_time_up():
-    if GameManager.current_state == GameManager.GameState.PLAYING:
-        GameManager.victory()
-
-func on_state_changed(new_state: int):
-    pass
+    # 掉落材料
+    spawn_material_at(dead_enemy.position, dead_enemy.mutate_level >= 1)
+    if dead_enemy.mutate_level >= 2:
+        # 变异++额外掉 1 个稀有材料
+        spawn_material_at(dead_enemy.position + Vector2(20, 0), true)

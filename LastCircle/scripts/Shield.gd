@@ -11,6 +11,7 @@ signal shield_disappeared(reason: String)
 
 var timer: float = 0.0
 var is_active: bool = true
+var is_disappeared: bool = false
 var center: Vector2 = Vector2.ZERO
 var pulse_phase: float = 0.0
 
@@ -32,7 +33,53 @@ const COLOR_WARN_GLOW := Color(1.0, 0.15, 0.1, 0.35)
 func _ready():
     center = position
     timer = duration
+    add_to_group("shield")
     build_visuals()
+
+func setup(c: Vector2, r: float, dur: float = 180.0):
+    """外部初始化（WorldManager 调用）"""
+    center = c
+    radius = r
+    duration = dur
+    timer = dur
+    position = c
+    if not inside_fill:
+        # 如果已经 build 过，只更新几何
+        _update_geometry()
+
+func _update_geometry():
+    """重建环形几何（setup 调用）"""
+    var segs = 64
+    var outer_pts: Array = []
+    var inner_pts: Array = []
+    for i in range(segs + 1):
+        var a = (TAU * i) / segs
+        outer_pts.append(Vector2(cos(a), sin(a)) * radius)
+        inner_pts.append(Vector2(cos(a), sin(a)) * (radius - 6))
+    if glow_ring: glow_ring.points = outer_pts
+    if outer_ring: outer_ring.points = outer_pts
+    if inner_ring: inner_ring.points = inner_pts
+    if warning_ring: warning_ring.points = outer_pts
+    if inside_fill:
+        inside_fill.offset_left = -radius
+        inside_fill.offset_top = -radius
+        inside_fill.offset_right = radius
+        inside_fill.offset_bottom = radius
+    # 重建网格
+    if grid_container:
+        for child in grid_container.get_children():
+            child.queue_free()
+        var step: float = 40.0
+        var r2: float = radius * radius
+        for x in range(-int(radius), int(radius) + 1, int(step)):
+            for y in range(-int(radius), int(radius) + 1, int(step)):
+                if float(x*x + y*y) <= r2:
+                    var dot = ColorRect.new()
+                    dot.size = Vector2(4, 4)
+                    dot.color = Color(1.0, 0.85, 0.2, 0.35)
+                    dot.position = Vector2(float(x) - 2, float(y) - 2)
+                    dot.z_index = 0
+                    grid_container.add_child(dot)
 
 func build_visuals():
     # 双层光环：外层发光 + 内层实色
@@ -141,9 +188,21 @@ func _process(delta):
 func is_point_inside(point: Vector2) -> bool:
     return point.distance_to(center) <= radius
 
+func on_player_exit():
+    """玩家跨出圈立即消失"""
+    disappear("crossed")
+
 func disappear(reason: String):
     if not is_active:
         return
     is_active = false
+    is_disappeared = true
     shield_disappeared.emit(reason)
-    queue_free()
+    # 视觉淡出
+    if outer_ring: outer_ring.modulate = Color(1,1,1,0)
+    if glow_ring: glow_ring.modulate = Color(1,1,1,0)
+    if inner_ring: inner_ring.modulate = Color(1,1,1,0)
+    if inside_fill: inside_fill.modulate = Color(1,1,1,0)
+    if grid_container: grid_container.modulate = Color(1,1,1,0)
+    if warning_ring: warning_ring.modulate = Color(1,1,1,0)
+    # 不立即 queue_free，让 WorldManager 还能读到状态
