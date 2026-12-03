@@ -1,28 +1,14 @@
-[gd_scene load_steps=2 format=3 uid="uid://bshield000000001"]
+[gd_scene load_steps=3 format=3 uid="uid://bshield000000001"]
 
-[ext_resource type="Script" path="res://scripts/Shield.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/Shield.gd" id="1_shield_script"]
 
-[node name="Shield" type="Area2D" groups=["shield"]]
-script = ExtResource("1_script")
+[sub_resource type="CircleShape2D" id="CircleShape2D_shield"]
 radius = 180.0
 
-[node name="Ring" type="Line2D" parent="."]
-width = 3.0
-default_color = Color(1, 0.85, 0.3, 0.8)
-z_index = 10
+[node name="Shield" type="Area2D" groups=["shield"]]
+script = ExtResource("1_shield_script")
+radius = 180.0
+duration = 180.0
 
-[node name="WarningRing" type="Line2D" parent="."]
-width = 5.0
-default_color = Color(1, 0.2, 0.2, 0.6)
-z_index = 11
-visible = false
-
-[node name="InsideArea" type="Node2D" parent="."]
-
-[node name="InnerGlow" type="ColorRect" parent="."]
-offset_left = -200.0
-offset_top = -200.0
-offset_right = 200.0
-offset_bottom = 200.0
-color = Color(1, 0.85, 0.3, 0.05)
-z_index = 1
+[node name="Body" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_shield")
