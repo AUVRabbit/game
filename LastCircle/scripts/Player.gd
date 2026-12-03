@@ -18,7 +18,11 @@ var invulnerable: float = 0.0
 
 # 视觉组件
 var pixel_sprite: Sprite2D
+var weapon_sprite: Sprite2D
+var weapon_follow_phase: float = 0.0
 var auto_attack: Node = null
+# 上次移动方向，用于武器翻转
+var last_facing_right: bool = true
 
 # HP 条
 var hp_bg: ColorRect
@@ -35,24 +39,31 @@ func _ready():
     player_weapons = []
     current_weapon_index = 0
     build_pixel_sprite()
+    build_weapon_sprite()
     build_ui()
     update_weapon_display()
 
 func build_pixel_sprite():
-    # 清除旧精灵
-    var old_sprite = get_node_or_null("Sprite")
-    if old_sprite:
-        old_sprite.queue_free()
-    
     pixel_sprite = Sprite2D.new()
-    var tex := load("res://assets/sprites/player.png")
+    var tex := load("res://assets/sprites/player_noweapon.png")
     if tex:
         pixel_sprite.texture = tex
-        # AI 生成的图尺寸大，需要缩放适配游戏
         pixel_sprite.scale = Vector2(0.15, 0.15)
         pixel_sprite.centered = true
     add_child(pixel_sprite)
     pixel_sprite.z_index = 1
+
+func build_weapon_sprite():
+    weapon_sprite = Sprite2D.new()
+    weapon_sprite.visible = false  # 空手时隐藏
+    add_child(weapon_sprite)
+    weapon_sprite.z_index = 2
+    # 武器在角色右侧，初始朝向
+    weapon_sprite.position = Vector2(20, -4)
+    weapon_sprite.scale = Vector2(0.15, 0.15)
+    weapon_sprite.centered = true
+    # 初始朝向右侧
+    weapon_sprite.flip_h = false
 
 func build_ui():
     # === HP 条（头顶上方）===
@@ -114,6 +125,20 @@ func _process(delta):
     weapon_slot_bg.position = Vector2(-50, 30)
     weapon_text.position = Vector2(-45, 32)
     weapon_indicator.position = Vector2(-50, 33)
+
+    # 武器 sprite 浮动跟随 + 朝向
+    if weapon_sprite and weapon_sprite.visible:
+        weapon_follow_phase += delta * 3.0
+        var bob_y: float = sin(weapon_follow_phase) * 2.0  # 轻微上下浮动
+        # 根据最后移动方向翻转
+        if velocity.length_squared() > 50:
+            last_facing_right = velocity.x > -velocity.x
+            # 移动时翻转角色朝向（可选，让角色也跟着转）
+            pixel_sprite.flip_h = not last_facing_right
+        weapon_sprite.flip_h = not last_facing_right
+        # 武器放在角色"手拿"的位置（角色右下/左下）
+        var arm_x: float = 20.0 if last_facing_right else -20.0
+        weapon_sprite.position = Vector2(arm_x, -4.0 + bob_y)
 
 func _physics_process(delta):
     var input_dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
@@ -183,6 +208,7 @@ func update_weapon_display():
         weapon_text.text = "[空手]"
         weapon_text.modulate = Color(0.5, 0.5, 0.5)
         weapon_indicator.color = Color(0.3, 0.3, 0.3)
+        weapon_sprite.visible = false
     else:
         var recipe = GameManager.recipes_data[player_weapons[current_weapon_index]]
         weapon_text.text = recipe.get("name", player_weapons[current_weapon_index])
@@ -194,6 +220,39 @@ func update_weapon_display():
             "rare": weapon_indicator.color = Color(0.2, 0.8, 1.0)
             "legendary": weapon_indicator.color = Color(1.0, 0.5, 0.9)
             _: weapon_indicator.color = Color(1, 0.85, 0.2)
+        # 更新武器立绘
+        update_weapon_sprite_texture(recipe)
+
+func update_weapon_sprite_texture(recipe: Dictionary):
+    """根据 recipe.auto_attack.attack_type 选武器立绘"""
+    var attack_type: String = recipe.get("auto_attack", {}).get("attack_type", "")
+    var sprite_path: String = _weapon_sprite_for_type(attack_type)
+    var tex := load(sprite_path)
+    if tex:
+        weapon_sprite.texture = tex
+        weapon_sprite.visible = true
+        # 不同武器不同缩放（大锤稍微大一点，枪横过来更宽）
+        match attack_type:
+            "aoe_explosion", "melee_heavy":
+                weapon_sprite.scale = Vector2(0.18, 0.18)
+            "auto_projectile":
+                weapon_sprite.scale = Vector2(0.16, 0.16)
+            _:
+                weapon_sprite.scale = Vector2(0.15, 0.15)
+    else:
+        weapon_sprite.visible = false
+
+func _weapon_sprite_for_type(t: String) -> String:
+    """attack_type → 武器立绘路径"""
+    match t:
+        "melee_sweep", "melee_dual_sweep", "place_trap":
+            return "res://assets/sprites/weapon_stick.png"
+        "melee_heavy", "aoe_ring", "aoe_explosion":
+            return "res://assets/sprites/weapon_hammer.png"
+        "auto_projectile":
+            return "res://assets/sprites/weapon_gun.png"
+        _:
+            return "res://assets/sprites/weapon_stick.png"
 
 func take_damage(amount: int):
     if invulnerable > 0:

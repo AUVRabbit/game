@@ -57,7 +57,7 @@ func build_pixel_sprite():
         "spider": "res://assets/sprites/enemy_spider.png",
         "turret": "res://assets/sprites/enemy_turret.png",
         "slime": "res://assets/sprites/enemy_slime.png",
-        "raider": "res://assets/sprites/enemy_raider.png",
+        "raider": "res://assets/sprites/enemy_raider_noweapon.png",
     }
     var scale_map := {
         "spider": 0.15, "turret": 0.18, "slime": 0.12, "raider": 0.15

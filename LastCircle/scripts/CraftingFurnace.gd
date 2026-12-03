@@ -11,7 +11,7 @@ var phase: float = 0.0
 
 # 视觉组件
 var sprite: Sprite2D
-var glow_ring: Line2D
+var glow_ring: Node2D
 var glow_pulse: float = 0.0
 
 func _ready():
@@ -27,33 +27,32 @@ func build_visuals():
         sprite.texture = tex
         sprite.scale = Vector2(0.18, 0.18)
         sprite.centered = true
-        sprite.texture.filter = CanvasItem.TEXTURE_FILTER_NEAREST
     sprite.z_index = 3
     add_child(sprite)
 
-    # 外部光晕（脉动，AI 立绘自带火焰光晕 → 额外加互动提示）
-    glow_ring = Line2D.new()
-    glow_ring.default_color = Color(0.3, 0.8, 1.0, 0.5)
-    glow_ring.width = 3.0
+    # 外部光晕（脉动光圈）
+    glow_ring = Node2D.new()
     glow_ring.z_index = 1
-    var segs: int = 32
-    for i in range(segs + 1):
-        var a: float = (TAU * float(i)) / float(segs)
-        glow_ring.points.append(Vector2(cos(a), sin(a)) * 50.0)
     add_child(glow_ring)
+    # 用 SubViewport 或简单 ColorRect 做光晕
+    var halo := ColorRect.new()
+    halo.size = Vector2(100, 100)
+    halo.color = Color(0.3, 0.8, 1.0, 0.15)
+    halo.position = Vector2(-50, -50)
+    glow_ring.add_child(halo)
 
 func _process(delta):
     phase += delta
     glow_pulse += delta
-
-    # 光晕脉动（蓝色调，和炼金炉立绘的蓝火焰一致）
-    var g: float = 0.2 + 0.4 * sin(glow_pulse * 2.5)
-    glow_ring.default_color = Color(0.3, 0.8, 1.0, g)
-
-    # 玩家走近时，光晕变大 + 亮度增加
+    if not glow_ring or glow_ring.get_child_count() == 0:
+        return
+    var halo: ColorRect = glow_ring.get_child(0) as ColorRect
+    if not halo:
+        return
+    var g: float = 0.1 + 0.2 * sin(glow_pulse * 2.5)
+    halo.color = Color(0.3, 0.8, 1.0, g)
     if nearby_player:
-        glow_ring.scale = Vector2(1.25, 1.25)
-        glow_ring.default_color = Color(0.3, 0.9, 1.0, g * 1.5)
+        glow_ring.scale = Vector2(1.2, 1.2)
     else:
         glow_ring.scale = Vector2(1.0, 1.0)
 
