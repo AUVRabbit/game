@@ -5,3 +5,13 @@ __pycache__/
 dist/
 *.log
 .DS_Store
+
+# Godot 可执行文件（太大，不上传）
+/godot
+/godot.*
+
+# Godot 编辑器缓存（自动生成）
+.godot/
+
+# 自动生成的测试截图
+test_output/
