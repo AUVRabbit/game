@@ -38,10 +38,18 @@ func _ready():
     hp = MAX_HP
     player_weapons = []
     current_weapon_index = 0
+    # CharacterBody2D 必须有碰撞形状才能正常 move_and_slide
+    build_collision_shape()
     build_pixel_sprite()
     build_weapon_sprite()
     build_ui()
     update_weapon_display()
+
+func build_collision_shape():
+    var shape := CollisionShape2D.new()
+    shape.shape = RectangleShape2D.new()
+    shape.shape.size = Vector2(20, 20)
+    add_child(shape)
 
 func build_pixel_sprite():
     body_anim = AnimatedSprite2D.new()
@@ -116,7 +124,8 @@ func build_ui():
     add_child(weapon_indicator)
 
 func _process(delta):
-    var moving: bool = velocity.length_squared() > 50.0
+    # 直接用 velocity 是否接近 0 判断是否在移动，阈值更低更准确
+    var moving: bool = not velocity.is_zero_approx()
     
     # === 动画：移动才循环，静止定格第一帧 ===
     if body_anim:
@@ -124,7 +133,7 @@ func _process(delta):
             body_anim.play("walk")
         elif not moving and body_anim.is_playing():
             body_anim.stop()
-            body_anim.frame = 0  # 定格在第一帧
+            body_anim.frame = 0
     
     # HP 条位置（头顶 + 偏移）
     hp_bg.position = Vector2(-24, -36)
@@ -146,8 +155,9 @@ func _process(delta):
             weapon_follow_phase += delta * 4.0
         var bob_y: float = sin(weapon_follow_phase) * 1.5 if moving else 0.0
         
-        if velocity.length_squared() > 50:
-            last_facing_right = velocity.x > -velocity.x
+        # 根据当前移动方向翻转（用 velocity 而不是输入）
+        if not velocity.is_zero_approx():
+            last_facing_right = velocity.x >= 0.0
             body_anim.flip_h = not last_facing_right
         weapon_sprite.flip_h = not last_facing_right
         
