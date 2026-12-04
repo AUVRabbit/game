@@ -26,6 +26,9 @@ var last_facing_right: bool = true
 # 按键 just_pressed 状态（Godot 4.7 没 is_key_just_pressed）
 var _q_was_down: bool = false
 var _e_was_down: bool = false
+# 用 _input 回调收集的方向状态（最底层稳定）
+var input_x: float = 0.0
+var input_y: float = 0.0
 
 # HP 条
 var hp_bg: ColorRect
@@ -168,34 +171,16 @@ func _process(delta):
         weapon_sprite.position = Vector2(arm_x, -4.0 + bob_y)
 
 func _physics_process(delta):
-    # === 用直接按键扫描代替 Input.get_vector（Web 上 input_map 可能失效）===
-    var dir_x: float = 0.0
-    var dir_y: float = 0.0
-    
-    # 用 scancode（跨平台稳定，不依赖 input_map）
-    if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-        dir_x -= 1.0
-    if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-        dir_x += 1.0
-    if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-        dir_y -= 1.0
-    if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-        dir_y += 1.0
-    
-    # 归一化（斜向不会变快）
-    var input_dir := Vector2(dir_x, dir_y)
-    if input_dir.length() > 1.0:
-        input_dir = input_dir.normalized()
-    
-    velocity = input_dir * move_speed
+    # === 用 _input 回调收集的按键状态（最底层，跨平台/Web 稳定）===
+    velocity = Vector2(input_x, input_y) * move_speed
+    # 斜向归一化防止变快
+    if velocity.length() > move_speed:
+        velocity = velocity.normalized() * move_speed
     move_and_slide()
     
-    # 前 60 帧打印一次状态，定位卡死
     if Engine.get_physics_frames() <= 60:
-        print("[Player physics frame=%d] input=%s vel=%s pos=%s key_a=%s d=%s w=%s s=%s" % [
-            Engine.get_physics_frames(), str(input_dir), str(velocity), str(global_position),
-            Input.is_key_pressed(KEY_A), Input.is_key_pressed(KEY_D),
-            Input.is_key_pressed(KEY_W), Input.is_key_pressed(KEY_S)])
+        print("[Player physics frame=%d] input=(%.1f,%.1f) vel=%s pos=%s" % [
+            Engine.get_physics_frames(), input_x, input_y, str(velocity), str(global_position)])
     
     if invulnerable > 0:
         invulnerable -= delta
@@ -332,3 +317,20 @@ func die():
 
 func heal(amount: int):
     hp = min(MAX_HP, hp + amount)
+
+# ===== 最底层输入回调：Web/桌面跨平台稳定 =====
+# 不依赖 input_map，不依赖 is_key_pressed 逐帧扫描
+func _input(event: InputEvent) -> void:
+    if event is InputEventKey and not event.echo:
+        var key: int = event.keycode
+        
+        # 方向键 / WASD
+        if key == KEY_A or key == KEY_LEFT:
+            input_x = -1.0 if event.pressed else max(input_x, 0.0)
+        elif key == KEY_D or key == KEY_RIGHT:
+            input_x = 1.0 if event.pressed else min(input_x, 0.0)
+        
+        if key == KEY_W or key == KEY_UP:
+            input_y = -1.0 if event.pressed else max(input_y, 0.0)
+        elif key == KEY_S or key == KEY_DOWN:
+            input_y = 1.0 if event.pressed else min(input_y, 0.0)
