@@ -1,8 +1,6 @@
 extends Node2D
 
-# ===== HUD =====
-# Camera2D 跟随玩家、更新计时器、显示结算
-# 延迟一帧启动避免首帧 Enemy 分组未注册
+# ===== HUD v2：去掉 await，直接在第一帧初始化 =====
 
 var camera: Camera2D = null
 var world: Node = null
@@ -13,73 +11,78 @@ var state_label: Label = null
 var shield_tip: Label = null
 var frame_count: int = 0
 var hud_ready: bool = false
+var debug_frames: Array = []  # 收集前 30 帧日志，后面自动清空
 
 func _ready():
-    camera = get_node_or_null("Camera2D")
-    world = get_node_or_null("World")
-    var canvas = get_node_or_null("CanvasLayer")
+    camera = get_node_or_null("/root/Main/Camera2D")
+    world = get_node_or_null("/root/Main/World")
+    _init_labels()
+    hud_ready = true
+    # 打印 ready 表示没卡死
+    print("[HUD] _ready done, world=", world != null, "camera=", camera != null)
+
+func _init_labels():
+    var canvas = get_node_or_null("/root/Main/CanvasLayer")
     if canvas:
         timer_label = canvas.get_node_or_null("TimerLabel")
-        enemy_count_label = canvas.get_node_or_null("EnemyCount")
-        kill_count_label = canvas.get_node_or_null("KillCount")
-        state_label = canvas.get_node_or_null("StateLabel")
         shield_tip = canvas.get_node_or_null("ShieldTip")
-    
-    # 延迟 2 帧让所有节点 _ready 执行完毕
-    await get_tree().process_frame
-    await get_tree().process_frame
-    hud_ready = true
+        # 其他 label 如果不存在也不报错
 
 func _process(delta):
     if not hud_ready:
         return
-    
     frame_count += 1
     
-    # Camera 跟随玩家
-    if world and world.player and camera:
+    # 收集前 30 帧日志用于诊断
+    if frame_count <= 30:
+        var player_pos = world.player.global_position if world and world.player else Vector2.ZERO
+        var input_vec = Vector2(
+    (1 if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) else 0) 
+    - (1 if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) else 0), 
+    (1 if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) else 0) 
+    - (1 if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) else 0))
+        debug_frames.append("[Frame %d] pos=%s input=%s state=%d" % [
+            frame_count, str(player_pos), str(input_vec), GameManager.current_state])
+        if frame_count == 30:
+            for line in debug_frames:
+                print(line)
+            debug_frames.clear()
+    
+    if frame_count % 60 == 0:
+        var player_pos = world.player.global_position if world and world.player else Vector2.ZERO
+        var input_vec = Vector2(
+    (1 if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) else 0) 
+    - (1 if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) else 0), 
+    (1 if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) else 0) 
+    - (1 if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) else 0))
+        print("[HUD frame=%d] player=%s input=%s speed_vec=%s" % [
+            frame_count, str(player_pos), str(input_vec), str(player_pos)])
+    
+    # Camera 跟随
+    if camera and world and world.player:
         camera.position = world.player.global_position
     
-    # 更新计时器
+    # 倒计时
     if world and world.shield and timer_label:
         var remaining = world.shield.timer
-        var mm = int(remaining) / 60
-        var ss = int(remaining) % 60
-        timer_label.text = "%02d:%02d" % [mm, ss]
-        
-        if remaining <= 30:
-            timer_label.add_theme_color_override("font_color", Color.RED)
-            var flash = 0.9 + 0.1 * sin(float(frame_count) * 0.3)
-            timer_label.modulate = Color(1, 1, 1, flash)
-        elif remaining <= 60:
-            timer_label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.0))
+        if remaining > 0:
+            var mm = int(remaining) / 60
+            var ss = int(remaining) % 60
+            timer_label.text = "%02d:%02d" % [mm, ss]
         else:
-            timer_label.add_theme_color_override("font_color", Color(1, 1, 0))
-            timer_label.modulate = Color.WHITE
-        
-        if not world.shield.is_active and shield_tip:
+            timer_label.text = "生存中"
+    
+    # Shield 提示
+    if shield_tip:
+        var shield = world.shield if world else null
+        if shield and shield.is_active and shield_tip:
+            shield_tip.visible = true
+            shield_tip.text = "走到圈外 或 等 %d 秒" % int(shield.timer)
+            # 根据距离提示
+            if world and world.player and shield:
+                var dist = world.player.global_position.distance_to(shield.center)
+                var remaining_dist = shield.radius - dist
+                if remaining_dist < 30:
+                    shield_tip.text = "⚠️ 快出圈了！剩余 %dpx" % int(remaining_dist)
+        else:
             shield_tip.visible = false
-    
-    # 更新敌人数量
-    if enemy_count_label:
-        var enemies = get_tree().get_nodes_in_group("enemy")
-        enemy_count_label.text = "敌人: %d" % enemies.size()
-    
-    # 更新击杀数 & 状态
-    if kill_count_label:
-        kill_count_label.text = "击杀: %d" % GameManager.kill_count
-    
-    # 状态显示
-    if state_label:
-        if GameManager.current_state == GameManager.GameState.GAMEOVER:
-            state_label.visible = true
-            state_label.text = "💀 失败！按 R 重新开始"
-        elif GameManager.current_state == GameManager.GameState.VICTORY:
-            state_label.visible = true
-            state_label.text = "🎉 胜利！击杀 %d 个敌人\n按 R 再来一局" % GameManager.kill_count
-        else:
-            state_label.visible = false
-
-func _unhandled_input(event: InputEvent):
-    if GameManager.current_state != GameManager.GameState.PLAYING and event.is_action_pressed("restart"):
-        get_tree().reload_current_scene()

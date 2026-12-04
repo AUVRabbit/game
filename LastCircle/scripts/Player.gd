@@ -23,6 +23,9 @@ var weapon_follow_phase: float = 0.0
 var auto_attack: Node = null
 # 上次移动方向，用于武器翻转
 var last_facing_right: bool = true
+# 按键 just_pressed 状态（Godot 4.7 没 is_key_just_pressed）
+var _q_was_down: bool = false
+var _e_was_down: bool = false
 
 # HP 条
 var hp_bg: ColorRect
@@ -165,9 +168,34 @@ func _process(delta):
         weapon_sprite.position = Vector2(arm_x, -4.0 + bob_y)
 
 func _physics_process(delta):
-    var input_dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    # === 用直接按键扫描代替 Input.get_vector（Web 上 input_map 可能失效）===
+    var dir_x: float = 0.0
+    var dir_y: float = 0.0
+    
+    # 用 scancode（跨平台稳定，不依赖 input_map）
+    if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+        dir_x -= 1.0
+    if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+        dir_x += 1.0
+    if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+        dir_y -= 1.0
+    if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+        dir_y += 1.0
+    
+    # 归一化（斜向不会变快）
+    var input_dir := Vector2(dir_x, dir_y)
+    if input_dir.length() > 1.0:
+        input_dir = input_dir.normalized()
+    
     velocity = input_dir * move_speed
     move_and_slide()
+    
+    # 前 60 帧打印一次状态，定位卡死
+    if Engine.get_physics_frames() <= 60:
+        print("[Player physics frame=%d] input=%s vel=%s pos=%s key_a=%s d=%s w=%s s=%s" % [
+            Engine.get_physics_frames(), str(input_dir), str(velocity), str(global_position),
+            Input.is_key_pressed(KEY_A), Input.is_key_pressed(KEY_D),
+            Input.is_key_pressed(KEY_W), Input.is_key_pressed(KEY_S)])
     
     if invulnerable > 0:
         invulnerable -= delta
@@ -182,14 +210,19 @@ func _physics_process(delta):
             shield.disappear("player_exit")
             shield = null
     
-    if Input.is_action_just_pressed("switch_weapon") and player_weapons.size() > 1:
+    # 用直接按键代替 action（Web 稳定），自己实现 just_pressed
+    var q_down := Input.is_key_pressed(KEY_Q)
+    if q_down and not _q_was_down and player_weapons.size() > 1:
         current_weapon_index = (current_weapon_index + 1) % player_weapons.size()
         if auto_attack:
             auto_attack.equip_weapon(get_current_recipe())
         update_weapon_display()
+    _q_was_down = q_down
     
-    if Input.is_action_just_pressed("interact"):
+    var e_down := Input.is_key_pressed(KEY_E)
+    if e_down and not _e_was_down:
         try_interact()
+    _e_was_down = e_down
 
 func check_shield():
     shield = get_tree().get_first_node_in_group("shield")
