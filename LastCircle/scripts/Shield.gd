@@ -36,6 +36,12 @@ func setup(c: Vector2, r: float, dur: float = 180.0):
     position = c
     _rebuild_geometry()
 
+# WorldManager 调这个，内部走自己的 _process
+func update(delta):
+    # 自己 _process 已经在跑了，这里什么都不用做
+    # 保留接口兼容 WorldManager.gd:53
+    pass
+
 func _rebuild_geometry():
     var pts: Array = []
     for i in range(65):

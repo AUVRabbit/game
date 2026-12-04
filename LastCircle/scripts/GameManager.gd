@@ -38,7 +38,8 @@ const SHIELD_DURATION: float = 180.0  # 3 分钟
 func _ready():
     load_data()
     load_save()
-    go_to_menu()
+    # 直接进入游戏（没有主菜单）
+    start_game()
 
 func load_data():
     # 加载材料数据
